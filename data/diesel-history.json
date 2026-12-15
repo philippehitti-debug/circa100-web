@@ -1,0 +1,26 @@
+{
+  "_about": "Every official diesel (mazout) price published by the Directorate General of Oil, in LL per 20 L can, oldest first. Dates are ISO (YYYY-MM-DD) publication dates. Appended by the circa100.com price task on each new table; never reset. prices.json keeps only the current month.",
+  "unit": "LL per 20 L",
+  "readings": [
+    [
+      "2026-12-01",
+      2259000
+    ],
+    [
+      "2026-12-04",
+      2218000
+    ],
+    [
+      "2026-12-08",
+      2173000
+    ],
+    [
+      "2026-12-11",
+      2109000
+    ],
+    [
+      "2026-12-15",
+      2068000
+    ]
+  ]
+}
