@@ -1,6 +1,6 @@
 {
   "_about": "Live price data for circa100.com/generator-tariff-lebanon. Updated by a scheduled task. Diesel: Directorate General of Oil tables (twice weekly). Generator: Ministry of Energy and Water (end of month). EDL: only when the tariff changes.",
-  "updated": "18 December 2026",
+  "updated": "22 December 2026",
   "fx": 89700,
   "fit": {
     "a": 5477,
@@ -38,6 +38,10 @@
       [
         "18 Dec",
         2015000
+      ],
+      [
+        "22 Dec",
+        1985000
       ]
     ]
   },
