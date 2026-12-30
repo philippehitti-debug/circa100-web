@@ -7,6 +7,7 @@ on:
 
 jobs:
   refresh:
+    if: ${{ github.ref_name == 'main' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -21,8 +22,11 @@ jobs:
         env:
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
           TOKEN_OUT: /tmp/new_token
-        run: MODE=refresh python post.py
+        run: PYTHONDONTWRITEBYTECODE=1 MODE=refresh python post.py
       - name: Store it back in the repository secret
         env:
           GH_TOKEN: ${{ secrets.GH_PAT }}
-        run: gh secret set IG_TOKEN --repo "${{ github.repository }}" < /tmp/new_token
+        run: |
+          trap 'rm -f /tmp/new_token' EXIT
+          test -s /tmp/new_token
+          gh secret set IG_TOKEN --repo "${{ github.repository }}" < /tmp/new_token
