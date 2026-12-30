@@ -9,6 +9,14 @@ on:
       dry_run:
         description: "Dry run (render only, don't post)"
         type: boolean
+        default: true
+      verify_auth:
+        description: "Read-only Instagram authorization and feed check (no posting)"
+        type: boolean
+        default: false
+      reconcile_only:
+        description: "Record an existing matching post only; never publish a new post"
+        type: boolean
         default: false
 
 permissions:
@@ -18,6 +26,7 @@ concurrency: solar-tips
 
 jobs:
   post:
+    if: ${{ github.ref_name == 'main' || inputs.dry_run || inputs.verify_auth }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -29,28 +38,40 @@ jobs:
           python-version: "3.12"
       - run: pip install pillow==11.*
 
+      - name: Run safety tests
+        run: PYTHONDONTWRITEBYTECODE=1 python -m unittest -v test_post
+
       - name: Render next card
-        run: MODE=render python post.py
+        run: PYTHONDONTWRITEBYTECODE=1 MODE=render python post.py
 
       - name: Push card so Instagram can fetch it
+        if: ${{ !inputs.dry_run && !inputs.verify_auth }}
         run: |
           git config user.name "circa100-bot"
           git config user.email "actions@users.noreply.github.com"
           git add cards next.json posted.json 2>/dev/null || git add cards next.json
-          git commit -m "Solar tip card $(date +%F)"
+          git diff --cached --quiet || git commit -m "Solar tip card $(date +%F)"
           git push
+
+      - name: Verify Instagram authorization (read only)
+        if: ${{ inputs.verify_auth || !inputs.dry_run }}
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+        run: PYTHONDONTWRITEBYTECODE=1 MODE=healthcheck python post.py
 
       - name: Publish to Instagram
         env:
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           IMAGE_BASE: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.ref_name }}/solar-tips/
-          DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
-        run: MODE=publish python post.py
+          RECONCILE_ONLY: ${{ inputs.reconcile_only && '1' || '0' }}
+          DRY_RUN: ${{ (inputs.dry_run || inputs.verify_auth) && '1' || '0' }}
+        run: PYTHONDONTWRITEBYTECODE=1 MODE=publish python post.py
 
       - name: Save posting log (feeds the website widget)
-        if: ${{ !inputs.dry_run }}
+        if: ${{ !inputs.dry_run && !inputs.verify_auth }}
         run: |
-          git add -A .
+          git add -A -- next.json posted.json
           git commit -m "Posted solar tip $(date +%F)" || true
           git push
