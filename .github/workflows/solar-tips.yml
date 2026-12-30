@@ -14,6 +14,10 @@ on:
         description: "Read-only Instagram authorization and feed check (no posting)"
         type: boolean
         default: false
+      reconcile_only:
+        description: "Record an existing matching post only; never publish a new post"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -61,6 +65,7 @@ jobs:
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           IMAGE_BASE: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.ref_name }}/solar-tips/
+          RECONCILE_ONLY: ${{ inputs.reconcile_only && '1' || '0' }}
           DRY_RUN: ${{ (inputs.dry_run || inputs.verify_auth) && '1' || '0' }}
         run: PYTHONDONTWRITEBYTECODE=1 MODE=publish python post.py
 
