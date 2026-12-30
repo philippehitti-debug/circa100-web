@@ -41,13 +41,33 @@ class WorkflowSafety(unittest.TestCase):
     def test_existing_post_reconciled(self):
         with patch.object(post, "call", side_effect=[
             {"id":post.EXPECTED_IG_ID,"username":"circa.100"},
-            {"data":[{"id":"1","caption":self.nxt["caption"],"permalink":"https://example.com/post"}]}
+            {"data":[{"id":"1","caption":self.nxt["caption"],"permalink":"https://example.com/post","timestamp":"2026-11-25T12:00:00+0000"}]}
         ]) as call:
             post.publish()
             self.assertEqual(call.call_count,2)
             self.assertTrue(all(c.args[0]=="GET" for c in call.call_args_list))
         self.assertEqual(post.load(self.state,{})["posts"][0]["id"],"E01")
+        self.assertEqual(post.load(self.state,{})["posts"][0]["date"],"2026-11-25")
         self.assertFalse(Path(self.pending).exists())
+
+    def test_reconcile_only_never_creates_media(self):
+        with patch.dict(os.environ, {"RECONCILE_ONLY":"1"}), patch.object(post,"call",side_effect=[
+            {"id":post.EXPECTED_IG_ID,"username":"circa.100"},{"data":[]}
+        ]) as call:
+            with self.assertRaisesRegex(SystemExit,"nothing published"):
+                post.publish()
+            self.assertEqual(call.call_count,2)
+            self.assertTrue(Path(self.pending).exists())
+
+    def test_reconciliation_requires_timestamp(self):
+        with patch.object(post,"call",side_effect=[
+            {"id":post.EXPECTED_IG_ID,"username":"circa.100"},
+            {"data":[{"id":"1","caption":self.nxt["caption"],"permalink":"https://example.com/post"}]}
+        ]) as call:
+            with self.assertRaisesRegex(SystemExit,"publication date unavailable"):
+                post.publish()
+            self.assertEqual(call.call_count,2)
+            self.assertTrue(Path(self.pending).exists())
 
     def test_wrong_account_halts(self):
         with patch.object(post,"call", return_value={"id":post.EXPECTED_IG_ID,"username":"wrong"}):

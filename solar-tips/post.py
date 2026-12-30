@@ -8,6 +8,7 @@ Run by GitHub Actions. Environment variables:
   MODE          "render" = only create the next card and write next.json
                 "publish" = publish the card described in next.json
   DRY_RUN       "1" = print what would be posted, don't call Instagram
+  RECONCILE_ONLY "1" = record an already published tip; never create or publish media
 """
 import json, os, sys, time, datetime, urllib.request, urllib.parse, subprocess
 import make_card
@@ -114,7 +115,7 @@ def publish():
     # Confirm the pending card has not already been published. Fail closed if
     # the account feed cannot be read. Check the numbered tip and title, not
     # just the caption's exact whitespace.
-    recent = call("GET", f"{ig}/media", {"fields": "id,caption,permalink", "limit": "100"})
+    recent = call("GET", f"{ig}/media", {"fields": "id,caption,permalink,timestamp", "limit": "100"})
     if not isinstance(recent.get("data"), list):
         sys.exit("Could not verify recent Instagram posts.")
     signature = "\n\n".join(nxt["caption"].split("\n\n")[:2])
@@ -125,8 +126,10 @@ def publish():
     if matches:
         if not matches[0].get("permalink"):
             sys.exit("Matching post found, but permalink is unavailable: reconcile manually.")
-        record_published(nxt, matches[0]["permalink"])
+        record_published(nxt, matches[0]["permalink"], publication_date(matches[0]))
         return
+    if os.environ.get("RECONCILE_ONLY") == "1":
+        sys.exit("Reconcile-only mode: no matching Instagram post; nothing published.")
     if nxt.get("publish_attempted"):
         sys.exit("Previous publish outcome is uncertain: audit the feed before another attempt.")
     if recent.get("paging", {}).get("next") and not load(STATE, {"posts": []})["posts"]:
@@ -170,14 +173,22 @@ def publish():
     record_published(nxt, link)
 
 
-def record_published(nxt, link):
+def publication_date(media):
+    # Reconciliation must retain the actual original publication date.
+    try:
+        return datetime.datetime.fromisoformat(media["timestamp"].replace("Z", "+00:00")).date().isoformat()
+    except (KeyError, TypeError, AttributeError, ValueError):
+        sys.exit("Matching post publication date unavailable: reconcile manually.")
+
+
+def record_published(nxt, link, published_date=None):
     state = load(STATE, {"posts": [], "round": 1})
     if any(p["id"] == nxt["id"] and p.get("round", 1) == nxt.get("round", 1)
            for p in state["posts"]):
         sys.exit("Posting log already contains this tip; reconcile pending state.")
     state["round"] = nxt.get("round", 1)
     state["posts"].append({"id": nxt["id"], "audience": nxt["audience"], "number": nxt["number"],
-                           "date": f"{datetime.date.today():%Y-%m-%d}", "image": nxt["file"],
+                           "date": published_date or datetime.date.today().isoformat(), "image": nxt["file"],
                            "permalink": link, "round": state["round"]})
     save(STATE, state)
     os.remove(NEXT)
@@ -199,7 +210,7 @@ def verify_account():
 
 def healthcheck():
     ig = verify_account()
-    recent = call("GET", f"{ig}/media", {"fields": "id,caption,permalink", "limit": "100"})
+    recent = call("GET", f"{ig}/media", {"fields": "id,caption,permalink,timestamp", "limit": "100"})
     if not isinstance(recent.get("data"), list):
         sys.exit("Could not verify recent Instagram posts.")
     pending = load(NEXT, None)
@@ -210,7 +221,7 @@ def healthcheck():
     print("Pending tip matches:", len(matches), "; additional feed pages:",
           bool(recent.get("paging", {}).get("next")))
     for match in matches:
-        print("Matching post:", match.get("permalink", "unavailable"))
+        print("Matching post:", match.get("permalink", "unavailable"), "; original timestamp:", match.get("timestamp", "unavailable"))
 
 
 if __name__ == "__main__":
