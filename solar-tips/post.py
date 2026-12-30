@@ -1,8 +1,8 @@
-"""Publish the next solar tip to Instagram (Instagram API with Instagram Login).
+"""Publish the next solar tip to Instagram (Instagram API with Facebook Login / Unified login).
 
 Run by GitHub Actions. Environment variables:
-  IG_TOKEN      long-lived Instagram user access token (secret)
-  IG_USER_ID    Instagram professional account ID (optional; looked up if empty)
+  IG_TOKEN      60-day Meta system-user access token (secret)
+  IG_USER_ID    Instagram professional account ID (optional; defaults to verified Circa100 ID)
   IMAGE_BASE    public base URL where cards/ is served, e.g.
                 https://raw.githubusercontent.com/<user>/circa100-web/main/solar-tips/
   MODE          "render" = only create the next card and write next.json
@@ -13,7 +13,9 @@ import json, os, sys, time, datetime, urllib.request, urllib.parse, subprocess
 import make_card
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-API = "https://graph.instagram.com/v21.0"
+API = "https://graph.facebook.com/v24.0"
+EXPECTED_IG_ID = "17841462817581915"
+EXPECTED_USERNAME = "circa.100"
 STATE = os.path.join(HERE, "posted.json")
 NEXT = os.path.join(HERE, "next.json")
 
@@ -35,14 +37,13 @@ def call(method, path, params):
     token = os.environ.get("IG_TOKEN", "").strip()
     if not token:
         sys.exit("IG_TOKEN is missing. Configure the repository secret before retrying.")
-    params = dict(params, access_token=token)
     data = urllib.parse.urlencode(params).encode()
-    url = ("https://graph.instagram.com/refresh_access_token"
-           if path == "refresh_access_token" else f"{API}/{path}")
+    url = f"{API}/{path}"
+    headers = {"Authorization": f"Bearer {token}"}
     if method == "GET":
-        req = urllib.request.Request(url + "?" + data.decode())
+        req = urllib.request.Request(url + "?" + data.decode(), headers=headers)
     else:
-        req = urllib.request.Request(url, data=data, method="POST")
+        req = urllib.request.Request(url, data=data, method="POST", headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
             return json.loads(r.read())
@@ -80,7 +81,7 @@ def caption(tip, data, number):
     who = "For the technical crowd" if tip["audience"] == "technical" else "For every home"
     return (f"☀️ Solar tip #{number:03d} · {who}\n\n"
             f"{tip['title']}\n\n{tip['body']}\n\n{tip['more']}\n\n"
-            "Questions about your own system? DM @circa.100 or try the free solar assessment at circa100.com (link in bio).\n\n" + tags)
+            "Questions about your own system? DM @circa.100 or visit circa100.com for a free solar assessment.\n\n" + tags)
 
 
 def render():
@@ -109,13 +110,7 @@ def publish():
     if os.environ.get("DRY_RUN") == "1":
         print("DRY RUN\n", image_url, "\n", nxt["caption"])
         return
-    account = call("GET", "me", {"fields": "user_id,username"})
-    ig = str(account["user_id"])
-    configured = os.environ.get("IG_USER_ID", "").strip()
-    if configured and configured != ig:
-        sys.exit("IG_USER_ID does not match the authenticated Instagram account.")
-    if account.get("username", "").lower() != "circa.100":
-        sys.exit("Instagram token is not associated with @circa.100.")
+    ig = verify_account()
     # Confirm the pending card has not already been published. Fail closed if
     # the account feed cannot be read. Check the numbered tip and title, not
     # just the caption's exact whitespace.
@@ -189,14 +184,21 @@ def record_published(nxt, link):
     print("Published", nxt["id"], link)
 
 
-def healthcheck():
-    account = call("GET", "me", {"fields": "user_id,username"})
-    ig = str(account["user_id"])
-    if account.get("username", "").lower() != "circa.100":
+def verify_account():
+    # Unified login returns a system-user token, so /me is not the Instagram
+    # profile. Pin the authorized Instagram business asset and verify identity.
+    configured = os.environ.get("IG_USER_ID", "").strip() or EXPECTED_IG_ID
+    if configured != EXPECTED_IG_ID:
+        sys.exit("IG_USER_ID does not match the authorized Circa100 Instagram asset.")
+    account = call("GET", configured, {"fields": "id,username"})
+    if (str(account.get("id")) != configured or
+            account.get("username", "").lower() != EXPECTED_USERNAME):
         sys.exit("Instagram token is not associated with @circa.100.")
-    configured = os.environ.get("IG_USER_ID", "").strip()
-    if configured and configured != ig:
-        sys.exit("IG_USER_ID does not match the authenticated Instagram account.")
+    return configured
+
+
+def healthcheck():
+    ig = verify_account()
     recent = call("GET", f"{ig}/media", {"fields": "id,caption,permalink", "limit": "100"})
     if not isinstance(recent.get("data"), list):
         sys.exit("Could not verify recent Instagram posts.")
@@ -211,17 +213,6 @@ def healthcheck():
         print("Matching post:", match.get("permalink", "unavailable"))
 
 
-def refresh_token():
-    """Long-lived tokens last 60 days; refreshing returns a new 60-day token."""
-    r = call("GET", "refresh_access_token", {"grant_type": "ig_refresh_token"})
-    # print only to a file the workflow reads; never echo tokens into logs
-    path = os.environ.get("TOKEN_OUT", "/tmp/new_token")
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
-        f.write(r["access_token"])
-    print("Token refreshed, expires in", r.get("expires_in"), "seconds")
-
-
 if __name__ == "__main__":
     mode = os.environ.get("MODE", "render")
-    {"render": render, "publish": publish, "refresh": refresh_token, "healthcheck": healthcheck}[mode]()
+    {"render": render, "publish": publish, "healthcheck": healthcheck}[mode]()
