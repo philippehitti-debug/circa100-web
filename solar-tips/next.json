@@ -1,0 +1,8 @@
+{
+ "id": "T01",
+ "audience": "technical",
+ "number": 2,
+ "file": "cards/20270101-T01.jpg",
+ "caption": "☀️ Solar tip #002 · For the technical crowd\n\nDesign Voc for the coldest morning\n\nVoc rises as cells get colder. Correct string Voc to the site's minimum temperature and stay under the inverter's max DC input.\n\nUse the module's Voc temperature coefficient (typically around −0.25 to −0.3 %/°C). Mountain sites in Lebanon can see sub-zero winter mornings, which pushes Voc well above STC.\n\nQuestions about your own system? DM @circa.100 or visit circa100.com for a free solar assessment.\n\n#SolarLebanon #SolarPV #PVdesign #SolarInstaller #Inverter #LiFePO4 #EngineeringTips #Circa100",
+ "round": 1
+}
